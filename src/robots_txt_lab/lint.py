@@ -62,6 +62,7 @@ CHECKS: Dict[str, tuple] = {
     "path-no-leading-slash": (WARNING, "a rule that does not start with '/' or '*' and never matches"),
     "dollar-not-at-end": (WARNING, "'$' in the middle of a pattern is matched literally"),
     "conflicting-rules": (WARNING, "allow and disallow for the same path"),
+    "split-group": (WARNING, "the same user agent is named in more than one group"),
     "not-utf8": (WARNING, "the file is not valid UTF-8"),
     "size-near-limit": (WARNING, "the file is close to the 500 KiB limit"),
     "sitemap-hash": (WARNING, "a sitemap URL contains a fragment"),
@@ -206,6 +207,41 @@ def _redundant_allows(robots_txt: RobotsTxt) -> List[Issue]:
                     message,
                     "Everything is allowed unless a disallow rule matches. Remove the line, or check "
                     "the disallow rule it was meant to override (a typo or a longer path?).",
+                )
+            )
+    return issues
+
+
+def _split_groups(robots_txt: RobotsTxt) -> List[Issue]:
+    """User-agent lines whose token already has an earlier, separate group.
+
+    RFC 9309 (2.2.1) and Google merge every group that names the same product token, but
+    parsers that stop at the first matching group (Python's ``urllib.robotparser``, many
+    older crawlers) never see the rules of the later groups.
+    """
+    issues: List[Issue] = []
+    first: Dict[str, tuple] = {}  # token -> (group index, line of the user-agent line)
+    for index, group in enumerate(robots_txt.groups):
+        for value, line in zip(group.agents, group.agent_lines):
+            token = product_token(value)
+            if not token:
+                continue
+            seen = first.get(token)
+            if seen is None:
+                first[token] = (index, line)
+                continue
+            if seen[0] == index:
+                continue  # the same token twice in one group is not a split
+            name = "*" if token == "*" else value.strip()
+            issues.append(
+                Issue(
+                    "split-group",
+                    WARNING,
+                    line,
+                    f"user-agent {name!r} already has a group at line {seen[1]}; the rules of both groups are combined",
+                    "RFC 9309 crawlers and Google merge the groups, but parsers that use only the first "
+                    "matching group (Python's urllib.robotparser, many older bots) ignore these rules. "
+                    "Move them into the first group.",
                 )
             )
     return issues
@@ -545,6 +581,9 @@ def _run_checks(robots_txt: RobotsTxt, *, profile: str, robots_url: Optional[str
                         f"{whole} blocks everything for {names} except {len(allows)} allowed path(s)",
                     )
                 )
+
+    # -- the same agent in several groups -------------------------------------
+    issues.extend(_split_groups(robots_txt))
 
     # -- allow rules without a disallow to override -------------------------
     for issue in _redundant_allows(robots_txt):
