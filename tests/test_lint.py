@@ -105,6 +105,52 @@ def test_duplicate_and_conflicting_rules():
     assert issue(text, "conflicting-rules").line == 4
 
 
+def test_split_group_is_reported_on_the_later_user_agent_line():
+    text = "User-agent: *\nDisallow: /a\n\nUser-agent: Googlebot\nDisallow: /b\n\nUser-agent: *\nDisallow: /c\n"
+    found = issue(text, "split-group")
+    assert found.severity == WARNING and found.line == 7
+    assert "'*' already has a group at line 1" in found.message
+    assert codes(text).count("split-group") == 1
+
+
+def test_split_group_matches_product_tokens_case_insensitively():
+    text = (
+        "User-agent: Googlebot\nUser-agent: Bingbot\nDisallow: /a\n\n"
+        "User-agent: googlebot/2.1\nDisallow: /b\n\nUser-agent: BINGBOT\nDisallow: /c\n"
+    )
+    found = [i for i in lint(parse(text.encode())) if i.code == "split-group"]
+    assert [(i.line, i.message.split(" already")[0]) for i in found] == [
+        (5, "user-agent 'googlebot/2.1'"),
+        (8, "user-agent 'BINGBOT'"),
+    ]
+    assert all("line 1" in i.message or "line 2" in i.message for i in found)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        # several agents sharing one group
+        "User-agent: Googlebot\nUser-agent: Bingbot\nDisallow: /a\n",
+        # the same token twice in one group is not a split
+        "User-agent: Googlebot\nUser-agent: googlebot\nDisallow: /a\n",
+        # different crawlers, even with a shared prefix
+        "User-agent: Googlebot\nDisallow: /a\n\nUser-agent: Googlebot-Image\nDisallow: /b\n",
+        # invalid user-agent values have no token to compare
+        "User-agent: /x\nDisallow: /a\n\nUser-agent: /x\nDisallow: /b\n",
+    ],
+)
+def test_split_group_not_reported(text):
+    assert "split-group" not in codes(text)
+
+
+def test_split_group_matches_crawler_merging():
+    # The check describes what the matcher really does: both groups apply to Googlebot.
+    from robots_txt_lab import Robots
+
+    robots = Robots.from_text("User-agent: Googlebot\nDisallow: /a\n\nUser-agent: Googlebot\nDisallow: /b\n")
+    assert not robots.allowed("/a", "Googlebot") and not robots.allowed("/b", "Googlebot")
+
+
 def test_path_without_leading_slash():
     assert issue("User-agent: *\nDisallow: private\n", "path-no-leading-slash").severity == WARNING
     assert "path-no-leading-slash" not in codes("User-agent: *\nDisallow: *.gif$\n")

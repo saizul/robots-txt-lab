@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `split-group` lint check (warning): a user agent named in more than one group. RFC 9309 and Google combine the
+  groups, but parsers that use only the first matching group (Python's `urllib.robotparser`, many older crawlers)
+  ignore the later rules. Reported on each later `user-agent` line, with the line of the first group; product tokens
+  are compared case-insensitively (`googlebot/2.1` is `googlebot`).
 - `redundant-allow` lint check (info): an `Allow` rule that no disallow rule could override has no effect,
   which usually means a typo in the path or a disallow rule that was changed or removed. Groups that name the
   same agent are merged as crawlers do; rules with wildcards are treated conservatively and `Allow: /` is not

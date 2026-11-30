@@ -48,9 +48,10 @@ It is a command-line tool and a Python library with **no runtime dependencies** 
   handled as any other 4xx.
 - **Verdicts with reasons**: the deciding rule and its line, the group used, the normalised path, and why (no group,
   no matching rule, unavailable, unreachable).
-- **Linter** with 41 checks, including unknown directives, `crawl-delay` (ignored by Google), `noindex`, rules outside
+- **Linter** with 42 checks, including unknown directives, `crawl-delay` (ignored by Google), `noindex`, rules outside
   a group, blocking the whole site, blocking CSS and JavaScript, sitemap URL problems, BOM, size limit, non-UTF-8
-  content, HTML served as robots.txt, field name case, case-sensitive paths, conflicting and duplicate rules.
+  content, HTML served as robots.txt, field name case, case-sensitive paths, conflicting and duplicate rules, and the
+  same user agent split over several groups.
 - **Inline suppressions**: accept a lint issue on purpose with a `# robots-txt-lab: disable=CODE` comment right where
   it happens; crawlers ignore comments, so the file behaves exactly the same.
 - **CI-friendly lint output**: SARIF 2.1.0 for GitHub code scanning and other SARIF viewers, and GitHub Actions
@@ -316,6 +317,7 @@ changes = diff(robots, Robots.from_text(new_text), ["/a", "/b?c=1"], ["Googlebot
 | `path-no-leading-slash`  | warning    | a rule that does not start with `/` or `*` and so never matches               |
 | `dollar-not-at-end`      | warning    | `$` in the middle of a pattern, which is literal                              |
 | `conflicting-rules`      | warning    | allow and disallow for the same path                                          |
+| `split-group`            | warning    | a user agent named in more than one group; parsers that use only the first group miss the rest |
 | `redundant-allow`        | info       | an allow rule with no disallow it could override (typo or stale rule?)        |
 | `not-utf8`, `size-near-limit`, `sitemap-hash`, `sitemap-scheme-mismatch` | warning | encoding, size and sitemap URL problems |
 | `bom`, `directive-case`, `path-case`, `user-agent-token`, `empty-group`, `empty-rule`, `duplicate-rule`, `redundant-wildcard`, `robots-txt-disallowed`, `host-directive`, `clean-param-directive`, `sitemap-duplicate`, `sitemap-cross-host`, `no-groups`, `unused-suppression` | info | worth knowing, rarely wrong |
@@ -338,7 +340,7 @@ $ ruff check . && ruff format --check .
 $ pytest
 ```
 
-The suite (428 tests) includes every example from RFC 9309 (sections 2.2.1 to 2.2.4 and 5) and from Google's robots.txt
+The suite (435 tests) includes every example from RFC 9309 (sections 2.2.1 to 2.2.4 and 5) and from Google's robots.txt
 specification page: the user-agent precedence table, rule grouping, the wildcard path table, the rule precedence
 table and the robots.txt URL validity table. Tests never touch the network; fetching uses a fake transport. CI runs
 lint, the tests on Python 3.10 to 3.13, a CLI smoke test and a Docker build.
